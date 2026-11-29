@@ -254,7 +254,7 @@ footer{text-align:center}
     <p class="seen">As seen on Netflix Korea's Bake Your Dream</p>
   </div>
   <div class="heropics">
-    <button type="button" data-photo="sig" aria-label="Signature Mousse Cake: see photos"><img src="img/hero-sig.jpg" width="1000" height="1000" fetchpriority="high" alt="The Signature Mousse Cake cut open, showing its black sesame centre"><span>Signature Mousse Cake</span></button>
+    <button type="button" data-photo="sig" aria-label="Signature Mousse Cake: see photos"><img src="img/hero-sig-top.jpg" width="1000" height="1000" fetchpriority="high" alt="The Signature Mousse Cake, seen from the top"><span>Signature Mousse Cake</span></button>
     <button type="button" data-photo="pistachio" aria-label="Pistachio Festival: see photo"><img src="img/hero-pistachio.jpg" width="1000" height="1000" fetchpriority="high" alt="The Pistachio Festival cut open, showing its layers"><span>Pistachio Festival</span></button>
   </div>
   <div class="wrap">
@@ -670,7 +670,7 @@ footer{text-align:center}
   function closeModal(id){ $(id).hidden = true; if ($('join').hidden && $('rules').hidden && $('photo').hidden) document.body.style.overflow = ''; }
   // dessert photos: tap a card, see it full size
   var PHOTOS = {
-    sig: [['img/sig-inside.jpg', 'The Signature Mousse Cake cut open, showing its black sesame centre'], ['img/sig-whole.jpg', 'The Signature Mousse Cake, whole']],
+    sig: [['img/sig-whole.jpg', 'The Signature Mousse Cake, seen from the top'], ['img/sig-inside-light.jpg', 'The Signature Mousse Cake cut open, showing its black sesame centre']],
     pistachio: [['img/pistachio-inside.jpg', 'The Pistachio Festival cut open, showing its layers']]
   };
   [].forEach.call(document.querySelectorAll('[data-photo]'), function(b){ b.addEventListener('click', function(){
