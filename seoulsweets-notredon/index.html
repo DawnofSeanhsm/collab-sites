@@ -64,6 +64,22 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(-
 .hero .lede{margin:26px 0 0;max-width:30em;font-size:18px}
 .hero .seen{margin:14px 0 0;font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
 .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.heropics{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-top:22px}
+.heropics button{position:relative;display:block;padding:0;border:0;background:var(--caviar2);color:inherit;font:inherit;cursor:pointer;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.heropics img{display:block;width:100%;height:min(46vw,400px);object-fit:cover}
+.heropics span{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);padding:6px 9px;background:var(--caviar);color:var(--cream);font-size:9.5px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;line-height:1.25;text-align:left}
+@media (min-width:560px){.heropics span{left:14px;bottom:14px;font-size:12px;letter-spacing:.16em;padding:8px 12px}}
+.heropics button:focus-visible{outline:2px solid var(--tan);outline-offset:-4px}
+@media (max-width:559px){
+  .hero{padding-top:26px}
+  .hero h1{margin-top:28px;font-size:clamp(64px,21vw,96px)}
+  .hero .lede{margin-top:16px;font-size:16.5px}
+  .hero .seen{margin-top:10px;font-size:11px}
+  .heropics{margin-top:18px}
+  .cta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+  .cta .btn{min-height:52px;padding:0 6px;font-size:11.5px;letter-spacing:.13em;white-space:nowrap}
+  .cta .btn.win em{font-size:23px}
+}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:26px 20px;margin-top:44px;padding-top:26px;border-top:2px solid var(--tan)}
 .facts .v{margin-top:8px;font-family:var(--serif);font-size:30px;line-height:1.04}
 .facts .s{margin-top:6px;font-size:15px;color:var(--dim)}
@@ -132,15 +148,6 @@ h2 em{font-style:italic}
 .tile.sold .flag{text-align:right;color:var(--cream)}
 .tile .flag b{display:block;padding:5px 9px;border:1.5px solid var(--cream);font-size:11px;letter-spacing:.2em}
 .tile .flag small{display:block;margin-top:6px;font-size:9.5px;font-weight:600;letter-spacing:.16em;color:var(--tan)}
-.peek{margin-top:40px}
-.peek .group{margin-top:0}
-.peekgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
-.pk{display:flex;flex-direction:column;width:100%;height:100%;padding:0;border:2px solid var(--tan-dim);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.pk img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;background:var(--caviar2)}
-.pk .pn{display:block;padding:11px 12px 0;font-family:var(--serif);font-size:21px;line-height:1.05}
-.pk .pf{display:block;padding:6px 12px 12px;font-size:10.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--tan)}
-.pk:hover{border-color:var(--tan)}.pk:focus-visible{outline:2px solid var(--tan);outline-offset:3px}
-.peeknote{margin:10px 0 0;font-size:13px;color:var(--dim)}
 .photo .sheet{padding:0 0 24px}
 .photo .sheet img{display:block;width:100%;height:auto;background:var(--caviar2)}
 .photo .sheet img+img{margin-top:6px}
@@ -245,6 +252,12 @@ footer{text-align:center}
     <h1 id="hero-title" aria-label="Made together.">Made<br><em>together.</em></h1>
     <p class="lede">A collab menu from Seoul Sweets and Notre Don, the pastry boutique from Seongsu-dong, Seoul.</p>
     <p class="seen">As seen on Netflix Korea's Bake Your Dream</p>
+  </div>
+  <div class="heropics">
+    <button type="button" data-photo="sig" aria-label="Signature Mousse Cake: see photos"><img src="img/hero-sig.jpg" width="1000" height="1000" fetchpriority="high" alt="The Signature Mousse Cake cut open, showing its black sesame centre"><span>Signature Mousse Cake</span></button>
+    <button type="button" data-photo="pistachio" aria-label="Pistachio Festival: see photo"><img src="img/hero-pistachio.jpg" width="1000" height="1000" fetchpriority="high" alt="The Pistachio Festival cut open, showing its layers"><span>Pistachio Festival</span></button>
+  </div>
+  <div class="wrap">
     <div class="cta">
       <a class="btn" href="#menu" id="cta-main">Reserve yours</a>
       <a class="btn ghost win" href="#play">Win a <em>free</em> drink</a>
@@ -306,15 +319,6 @@ footer{text-align:center}
     <div class="counts">
       <div><div class="num" aria-label="4"><span aria-hidden="true"><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b></span></div><h3>Signature desserts</h3><p>Created with Notre Don for this launch.</p></div>
       <div><div class="num" aria-label="4"><span aria-hidden="true"><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b></span></div><h3>Ssal cakes, redesigned</h3><p>Ssal 쌀 means rice.</p></div>
-    </div>
-
-    <div class="peek">
-      <div class="group">A look inside</div>
-      <div class="peekgrid">
-        <button class="pk" type="button" data-photo="sig"><img src="img/sig-inside-s.jpg" width="560" height="700" loading="lazy" alt="The Signature Mousse Cake cut open, showing its black sesame centre"><span class="pn">Signature Mousse Cake</span><span class="pf">Tap for photos</span></button>
-        <button class="pk" type="button" data-photo="pistachio"><img src="img/pistachio-inside-s.jpg" width="560" height="700" loading="lazy" alt="The Pistachio Festival cut open, showing its layers"><span class="pn">Pistachio Festival</span><span class="pf">Tap for photo</span></button>
-      </div>
-      <p class="peeknote">Two of the eight. Photos of the rest go up as the chefs finish them.</p>
     </div>
 
     <form id="hold" novalidate>
