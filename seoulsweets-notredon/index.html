@@ -132,6 +132,21 @@ h2 em{font-style:italic}
 .tile.sold .flag{text-align:right;color:var(--cream)}
 .tile .flag b{display:block;padding:5px 9px;border:1.5px solid var(--cream);font-size:11px;letter-spacing:.2em}
 .tile .flag small{display:block;margin-top:6px;font-size:9.5px;font-weight:600;letter-spacing:.16em;color:var(--tan)}
+.peek{margin-top:40px}
+.peek .group{margin-top:0}
+.peekgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
+.pk{display:flex;flex-direction:column;width:100%;height:100%;padding:0;border:2px solid var(--tan-dim);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pk img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;background:var(--caviar2)}
+.pk .pn{display:block;padding:11px 12px 0;font-family:var(--serif);font-size:21px;line-height:1.05}
+.pk .pf{display:block;padding:6px 12px 12px;font-size:10.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--tan)}
+.pk:hover{border-color:var(--tan)}.pk:focus-visible{outline:2px solid var(--tan);outline-offset:3px}
+.peeknote{margin:10px 0 0;font-size:13px;color:var(--dim)}
+.photo .sheet{padding:0 0 24px}
+.photo .sheet img{display:block;width:100%;height:auto;background:var(--caviar2)}
+.photo .sheet img+img{margin-top:6px}
+.photo .pad{padding:20px 22px 0}
+.photo .xclose{position:fixed;top:12px;right:12px;z-index:41;width:46px;height:46px;border:2px solid var(--tan);border-radius:50%;background:var(--caviar);color:var(--cream);font-family:var(--sans);font-size:24px;line-height:1;cursor:pointer}
+.photo .pad .btn{width:100%;margin-top:18px}
 .qty{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
 .qty label{position:relative;display:block;cursor:pointer}
 .qty input{position:absolute;opacity:0;pointer-events:none}
@@ -293,6 +308,15 @@ footer{text-align:center}
       <div><div class="num" aria-label="4"><span aria-hidden="true"><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b></span></div><h3>Ssal cakes, redesigned</h3><p>Ssal 쌀 means rice.</p></div>
     </div>
 
+    <div class="peek">
+      <div class="group">A look inside</div>
+      <div class="peekgrid">
+        <button class="pk" type="button" data-photo="sig"><img src="img/sig-inside-s.jpg" width="560" height="700" loading="lazy" alt="The Signature Mousse Cake cut open, showing its black sesame centre"><span class="pn">Signature Mousse Cake</span><span class="pf">Tap for photos</span></button>
+        <button class="pk" type="button" data-photo="pistachio"><img src="img/pistachio-inside-s.jpg" width="560" height="700" loading="lazy" alt="The Pistachio Festival cut open, showing its layers"><span class="pn">Pistachio Festival</span><span class="pf">Tap for photo</span></button>
+      </div>
+      <p class="peeknote">Two of the eight. Photos of the rest go up as the chefs finish them.</p>
+    </div>
+
     <form id="hold" novalidate>
       <div id="step-day" hidden>
         <div class="steplabel"><span class="label">1 · Pick your day</span><i></i></div>
@@ -402,6 +426,19 @@ footer{text-align:center}
       <button class="btn ghost" type="button" id="join-close">Not now</button>
       <p class="msg" role="status" aria-live="polite"></p>
     </form>
+  </div>
+</div>
+
+<div class="modal photo" id="photo" role="dialog" aria-modal="true" aria-labelledby="photo-title" hidden>
+  <button class="xclose" type="button" id="photo-x" aria-label="Close photo">&times;</button>
+  <div class="sheet">
+    <div id="photo-imgs"></div>
+    <div class="pad">
+      <div class="label">On the collab menu</div>
+      <h3 id="photo-title"></h3>
+      <p id="photo-flav"></p>
+      <button class="btn ghost" type="button" id="photo-close">Close</button>
+    </div>
   </div>
 </div>
 
@@ -626,7 +663,21 @@ footer{text-align:center}
     $('join-title').firstChild.textContent = lastGame ? 'You scored ' : 'Your score so far: ';
     $('join').hidden = false; document.body.style.overflow = 'hidden';
   }
-  function closeModal(id){ $(id).hidden = true; if ($('join').hidden && $('rules').hidden) document.body.style.overflow = ''; }
+  function closeModal(id){ $(id).hidden = true; if ($('join').hidden && $('rules').hidden && $('photo').hidden) document.body.style.overflow = ''; }
+  // dessert photos: tap a card, see it full size
+  var PHOTOS = {
+    sig: [['img/sig-inside.jpg', 'The Signature Mousse Cake cut open, showing its black sesame centre'], ['img/sig-whole.jpg', 'The Signature Mousse Cake, whole']],
+    pistachio: [['img/pistachio-inside.jpg', 'The Pistachio Festival cut open, showing its layers']]
+  };
+  [].forEach.call(document.querySelectorAll('[data-photo]'), function(b){ b.addEventListener('click', function(){
+    var id = b.getAttribute('data-photo'), k = kind(id) || {}, box = $('photo-imgs'); box.innerHTML = '';
+    (PHOTOS[id] || []).forEach(function(ph){ var im = document.createElement('img'); im.src = ph[0]; im.alt = ph[1]; box.appendChild(im); });
+    $('photo-title').textContent = k.name || ''; $('photo-flav').textContent = k.flavors || '';
+    $('photo').hidden = false; document.body.style.overflow = 'hidden'; $('photo').scrollTop = 0; $('photo').querySelector('.sheet').scrollTop = 0;
+  }); });
+  $('photo-close').addEventListener('click', function(){ closeModal('photo'); }); $('photo-x').addEventListener('click', function(){ closeModal('photo'); });
+  $('photo').addEventListener('click', function(e){ if (e.target === this) closeModal('photo'); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !$('photo').hidden) closeModal('photo'); });
   window.SS_ON_GAME_END = function(g){
     lastGame = g; $('g-over-rank').textContent = '';
     if (!boardOn) return;
