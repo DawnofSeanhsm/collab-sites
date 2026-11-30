@@ -214,6 +214,13 @@ footer .marks img.bb{height:48px}footer .marks img.lc{height:52px}footer .marks 
   html{scroll-behavior:auto}
 }
 </style>
+<!-- Meta Pixel -->
+<script>
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init','1706193210909272');fbq('track','PageView');
+function px(){try{if(window.fbq)fbq.apply(null,arguments);}catch(e){}}
+</script>
+<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=1706193210909272&ev=PageView&noscript=1"></noscript>
 </head>
 <body>
 
@@ -500,7 +507,8 @@ footer .marks img.bb{height:48px}footer .marks img.lc{height:52px}footer .marks 
       inner.addEventListener('animationend', a);
     }
     slot.addEventListener('putback', function(){ slot.classList.remove('flipped'); step(1); });
-    front.addEventListener('click', function(){ flip(true); });
+    var pxSeen = false, pxNight = false;
+    front.addEventListener('click', function(){ flip(true); if (!pxSeen) { pxSeen = true; px('track', 'ViewContent', {content_name: NAMES[drink], content_category: 'Le Chamber'}); } });
     slot.querySelector('.unflip').addEventListener('click', function(){ flip(false, function(){ front.focus({preventScroll:true}); }); });
     slot.querySelector('.change').addEventListener('click', function(){ step(back.classList.contains('step3') && ASKTIME ? 2 : 1); });
 
@@ -535,6 +543,7 @@ footer .marks img.bb{height:48px}footer .marks img.lc{height:52px}footer .marks 
       if (!linkFor(drink, night, '')) { b.disabled = true; return; }
       b.addEventListener('click', function(){
         pick.night = night; seats.innerHTML = ''; loadBig();
+        if (!pxNight) { pxNight = true; px('track', 'AddToCart', {content_name: NAMES[drink], content_category: 'Le Chamber'}); }
         if (!ASKTIME) { pick.time = ''; pick.label = ''; pmsg.textContent = ''; party(); step(3); return; }
         TIMES.forEach(function(t){
           var full = isFull(drink, night, t.key), x = document.createElement('button');
@@ -550,9 +559,15 @@ footer .marks img.bb{height:48px}footer .marks img.lc{height:52px}footer .marks 
     go.addEventListener('click', function(ev){
       var name = nameIn.value.trim();
       if (!name) { ev.preventDefault(); pmsg.textContent = 'Add a name for the booking first.'; nameIn.focus(); return; }
-      if (!S.signupEndpoint) return;
+      // Meta Pixel: leaving for Resy to prepay counts as InitiateCheckout. No name or contact detail is sent to Meta.
+      var each = parseFloat(String(prices[drink] || '').replace(/[^0-9.]/g, '')) || 0, pxData = {content_name: counts(), content_category: 'Le Chamber', num_items: pick.guests.length};
+      if (each) { pxData.value = each * pick.guests.length; pxData.currency = 'USD'; }
+      px('track', 'InitiateCheckout', pxData);
+      // give the pixel a moment to send before a plain same-tab tap leaves the page
+      function later(){ var h = go.href; if (/^https?:/.test(h) && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.button === 0) { ev.preventDefault(); setTimeout(function(){ location.href = h; }, 350); } }
+      if (!S.signupEndpoint) { later(); return; }
       var req = {method:'POST', keepalive:true, headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({type:'pick', name: name, partySize: pick.guests.length, cocktails: counts(), night: NIGHTS[pick.night].label, seating: pick.label, src: src})};
-      if (!ASKTIME || pick.guests.length < BIGMIN) { try { fetch(S.signupEndpoint, req).catch(function(){}); } catch(e){} return; }
+      if (!ASKTIME || pick.guests.length < BIGMIN) { try { fetch(S.signupEndpoint, req).catch(function(){}); } catch(e){} later(); return; }
       // a party of 3 or 4: ask the sheet for one of the larger tables first, then go to Resy. If the sheet is slow or down, let the guest through.
       ev.preventDefault(); if (sending) return;
       sending = true; go.classList.add('wait'); pmsg.textContent = 'Checking the table...';

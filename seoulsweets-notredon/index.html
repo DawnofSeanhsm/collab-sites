@@ -239,6 +239,13 @@ footer{text-align:center}
 }
 @media (prefers-reduced-motion:reduce){.btn.win,.btn.win em,.btn.win::after{animation:none}.btn.win::after{display:none}html{scroll-behavior:auto}.num span{transition:none}.blink{animation:none}.reveal span,.after,.tile{transition:none}.hero h1 .dot.on{animation:none}.sheet{animation:none}}
 </style>
+<!-- Meta Pixel -->
+<script>
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init','1038763185878288');fbq('track','PageView');
+function px(){try{if(window.fbq)fbq.apply(null,arguments);}catch(e){}}
+</script>
+<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=1038763185878288&ev=PageView&noscript=1"></noscript>
 </head>
 <body>
 
@@ -611,6 +618,10 @@ footer{text-align:center}
     return '';
   }
 
+  // Meta Pixel: the first dessert a visitor picks counts as AddToCart; a hold that goes through counts as Lead
+  var pxPicked = false;
+  hold.addEventListener('change', function(ev){ var t = ev.target; if (pxPicked || !t || t.name !== 'item' || !t.checked) return; pxPicked = true; px('track', 'AddToCart', {content_name: kind(t.value).name, content_category: 'Notre Don pre-order'}); });
+
   hold.addEventListener('submit', function(ev){
     ev.preventDefault(); if (hold.company.value || !isOpen()) return;
     var msg = hold.querySelector('.msg'), btn = hold.querySelector('button[type=submit]'), d = fields(hold), id = item(), dy = day();
@@ -620,6 +631,7 @@ footer{text-align:center}
     btn.disabled = true; msg.textContent = 'Holding it...';
     api('POST', d).then(function(j){
       if (j && j.ok) {
+        px('track', 'Lead', {content_name: kind(id).name, content_category: 'Notre Don pre-order', num_items: Math.max(1, parseInt(j.qty, 10) || 1)});
         hold.hidden = true; $('p-done').hidden = false;
         var got = Math.max(1, parseInt(j.qty, 10) || 1); $('done-what').textContent = (got > 1 ? got + ' × ' : '') + kind(id).name + ' · ' + DAYS[dy]; $('done-code').textContent = j.code || ''; $('done-img').src = window.SS_SPRITE_URL(id, 6);
         $('done-mail').hidden = !j.emailed; $('p-done').scrollIntoView({block:'center'});
