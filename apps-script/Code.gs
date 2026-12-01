@@ -11,6 +11,7 @@
  * Tabs this script creates and uses:
  *   Config        A = Setting, B = Value, C = What it does
  *   Holds         Timestamp | Day | Dessert | First Name | Email | Mobile | SMS Consent | Wave | Code | Src | Picked Up | Qty
+ *                 (an order of two different desserts is two rows with the same Code)
  *   Signups       Timestamp | Site | First Name | Email | Mobile | SMS Consent | Src | State
  *   Barbam Picks  Timestamp | Name | Party Size | Cocktails | Night | Seating | Src
  *   Leaderboard   Timestamp | Day | Name | Mobile | Score | Boxed | Seconds | Marketing Consent | Src | Flag
@@ -40,7 +41,7 @@ var HEADERS = {
 var CONFIG_ROWS = [
   ['sb_state', 'opening_soon', 'What the Seoul Sweets page shows. One of: opening_soon, wave1_open, wave1_soldout, wave2_open, presale_closed. The page picks up a change on its next load.'],
   ['wave_cap', 5, 'Desserts that can be pre-ordered per dessert, per day, per wave. Counts pieces, so an order of 2 uses 2.'],
-  ['max_per_order', 2, 'Most pieces of one dessert a guest can pre-order in one order. One order per mobile number.'],
+  ['max_per_order', 2, 'Most desserts a guest can pre-order in one order: the same dessert or different ones. One order per mobile number.'],
   ['hold_time', '2:30 PM', 'Shown to guests: their dessert is held until this time.'],
   ['send_confirmation_email', true, 'TRUE = a guest who gives an email gets their hold code by email, sent from this Google account as "Seoul Sweets".'],
   ['auto_close', true, 'TRUE = when every dessert on both days reaches the cap, wave1_open flips to wave1_soldout and wave2_open flips to presale_closed by itself.'],
@@ -167,31 +168,47 @@ function doPost(e) {
     if (!mobile) return json_({ ok: false, reason: 'invalid' });
     var wave = waveOf_(cfg.state);
     if (!wave) return json_({ ok: false, reason: 'closed' });
-    if (!ITEMS[d.item] || !DAYS[d.day]) return json_({ ok: false, reason: 'invalid' });
+    if (!DAYS[d.day]) return json_({ ok: false, reason: 'invalid' });
+    // one order = one dessert (item + qty) or a mix (items: [{item, qty}]); either way at most max_per_order pieces
+    var asked = (d.items && d.items.length) ? d.items : [{ item: d.item, qty: d.qty }], want = {}, ids = [], total = 0;
+    for (var a = 0; a < asked.length; a++) {
+      var id = String(asked[a] && asked[a].item), q = Math.max(1, parseInt(asked[a] && asked[a].qty, 10) || 1);
+      if (!ITEMS[id]) return json_({ ok: false, reason: 'invalid' });
+      if (!want[id]) { want[id] = 0; ids.push(id); }
+      want[id] += q; total += q;
+    }
+    if (ids.length === 1 && total > cfg.maxQty) { total = cfg.maxQty; want[ids[0]] = total; }
+    if (total > cfg.maxQty) return json_({ ok: false, reason: 'too_many' });
     var holds = readHolds_();
     for (var h = 0; h < holds.length; h++) if (holds[h].mobile === mobile || (email && holds[h].email === email)) return json_({ ok: false, reason: 'duplicate' });
-    var qty = Math.max(1, Math.min(cfg.maxQty, parseInt(d.qty, 10) || 1)), left = cfg.cap - count_(holds, d.day, d.item, wave);
-    if (left <= 0) return json_({ ok: false, reason: 'sold_out' });
-    if (qty > left) return json_({ ok: false, reason: 'only_left', left: left });
-    var code = newCode_(holds);
-    ss.getSheetByName('Holds').appendRow([new Date(), DAYS[d.day], ITEMS[d.item], firstName, email, mobile, sms, wave, code, clean_(d.src, 40), false, qty]);
-    holds.push({ day: d.day, item: d.item, wave: wave, email: email, mobile: mobile, code: code, qty: qty });
+    for (var c = 0; c < ids.length; c++) {
+      var left = cfg.cap - count_(holds, d.day, ids[c], wave);
+      if (left <= 0) return json_({ ok: false, reason: 'sold_out', item: ids[c] });
+      if (want[ids[c]] > left) return json_({ ok: false, reason: 'only_left', item: ids[c], left: left });
+    }
+    var code = newCode_(holds), now = new Date(), sheet = ss.getSheetByName('Holds'), parts = [], held = [];
+    for (var w = 0; w < ids.length; w++) {
+      var n = want[ids[w]];
+      sheet.appendRow([now, DAYS[d.day], ITEMS[ids[w]], firstName, email, mobile, sms, wave, code, clean_(d.src, 40), false, n]);
+      holds.push({ day: d.day, item: ids[w], wave: wave, email: email, mobile: mobile, code: code, qty: n });
+      parts.push((n > 1 ? n + ' x ' : '') + ITEMS[ids[w]]); held.push({ item: ids[w], qty: n });
+    }
     if (cfg.autoClose && allFull_(holds, wave, cfg.cap)) setConfig_('sb_state', wave === 1 ? 'wave1_soldout' : 'presale_closed');
-    var emailed = false;
+    var emailed = false, what = parts.join(' + ');
     if (cfg.sendEmail && email) {
       try {
         MailApp.sendEmail({
-          to: email, name: 'Seoul Sweets', subject: 'Held: ' + (qty > 1 ? qty + ' x ' : '') + ITEMS[d.item] + ', ' + DAYS[d.day] + ' (' + code + ')',
+          to: email, name: 'Seoul Sweets', subject: 'Held: ' + what + ', ' + DAYS[d.day] + ' (' + code + ')',
           htmlBody: '<p>Hi ' + esc_(firstName) + ',</p>' +
-            '<p>Your <b>' + (qty > 1 ? qty + ' x ' : '') + ITEMS[d.item] + '</b> ' + (qty > 1 ? 'are' : 'is') + ' on hold for <b>' + DAYS[d.day] + '</b> at Seoul Sweets, 308 5th Ave, New York.</p>' +
+            '<p>Your <b>' + what + '</b> ' + (total > 1 ? 'are' : 'is') + ' on hold for <b>' + DAYS[d.day] + '</b> at Seoul Sweets, 308 5th Ave, New York.</p>' +
             '<p>Your code: <b>' + code + '</b></p>' +
-            '<p>Join the line from 1:00 PM. Your dessert is held until ' + esc_(cfg.holdTime) + '. Show this email at the counter and pay there. One order per person.</p>' +
+            '<p>Join the line from 1:00 PM. Your ' + (total > 1 ? 'desserts are' : 'dessert is') + ' held until ' + esc_(cfg.holdTime) + '. Show this email at the counter and pay there. One order per person.</p>' +
             '<p>Seoul Sweets x Notre Don, the pastry boutique from Seongsu-dong, Seoul.</p>'
         });
         emailed = true;
       } catch (err) { emailed = false; }
     }
-    return json_({ ok: true, code: code, emailed: emailed, qty: qty });
+    return json_({ ok: true, code: code, emailed: emailed, qty: total, items: held });
   } catch (err) {
     return json_({ ok: false, reason: 'error', detail: String(err) });
   } finally {
@@ -287,7 +304,7 @@ function stateFor_(cfg, holds) {
     left[day][item] = n;
     if (n <= 0) sold[day].push(item);
   }
-  return { ok: true, state: cfg.state, sold: sold, left: left, maxQty: cfg.maxQty, holdTime: cfg.holdTime };
+  return { ok: true, state: cfg.state, sold: sold, left: left, maxQty: cfg.maxQty, multi: true, holdTime: cfg.holdTime };
 }
 
 function waveOf_(state) { return state === 'wave1_open' ? 1 : state === 'wave2_open' ? 2 : 0; }
