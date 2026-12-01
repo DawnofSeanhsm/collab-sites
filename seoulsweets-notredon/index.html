@@ -159,6 +159,8 @@ h2 em{font-style:italic}
 #doorpop .sheet h3{font-size:clamp(40px,11vw,54px)}#doorpop .sheet h3 em{font-style:italic}
 #doorpop .sheet p b{color:var(--cream);font-weight:600}
 #doorpop .btn{width:100%;margin-top:16px}#doorpop .btn+.btn{margin-top:10px}
+#wavepop .sheet h3{font-size:clamp(38px,10.4vw,50px)}#wavepop .sheet h3 em{font-style:italic}#wavepop .sheet p b{color:var(--cream);font-weight:600}
+#wave-form{display:grid;gap:12px;margin-top:18px}#wave-form .btn{width:100%}#wave-form .legal{margin:0;font-size:12.5px;line-height:1.45;color:var(--dim)}
 .photo .sheet{padding:0 0 24px}
 .photo .sheet img{display:block;width:100%;height:auto;background:var(--caviar2)}
 .photo .sheet img+img{margin-top:6px}
@@ -468,6 +470,22 @@ function px(){try{if(window.fbq)fbq.apply(null,arguments);}catch(e){}}
   </div>
 </div>
 
+<div class="modal" id="wavepop" role="dialog" aria-modal="true" aria-labelledby="wavepop-title" hidden>
+  <div class="sheet">
+    <div class="label" style="color:var(--tan)">Wave 1 pre-orders are sold out</div>
+    <h3 id="wavepop-title">Get a text when <em>Wave 2 drops.</em></h3>
+    <p>Most of our batch is still <b>sold at the door</b>. Walk in <b>Sat Dec 5</b> or <b>Sun Dec 6</b>, 1 PM to 3:30 PM. No pre-order needed.</p>
+    <form id="wave-form" novalidate>
+      <label class="fld">Mobile<input type="tel" name="mobile" autocomplete="tel" inputmode="tel" maxlength="24" required></label>
+      <input type="text" name="company" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+      <button class="btn" type="submit">Text me when Wave 2 drops</button>
+      <p class="legal">By tapping the button, you agree to get marketing texts from Seoul Sweets at this number about Wave 2, this pop-up and future events. Consent is not a condition of purchase. Msg and data rates may apply. Reply STOP to opt out.</p>
+      <button class="btn ghost" type="button" id="wavepop-close">Not now</button>
+      <p class="msg" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</div>
+
 <div class="modal photo" id="photo" role="dialog" aria-modal="true" aria-labelledby="photo-title" hidden>
   <button class="xclose" type="button" id="photo-x" aria-label="Close photo">&times;</button>
   <div class="sheet">
@@ -621,6 +639,7 @@ function px(){try{if(window.fbq)fbq.apply(null,arguments);}catch(e){}}
       $('dayfull-line').innerHTML = 'Pre-orders were only a small share. Walk in on <b>' + DAYS[dy] + '</b>, <b>1 PM to 3:30 PM</b>. First come, first served. No pre-order needed.';
       $('dayfull-swap').hidden = full[other]; $('dayfull-swap').textContent = 'Pre-order for ' + DAYS[other] + ' instead';
     }
+    wavePop();
     // once per visit, when the menu comes into view, the same message as a pop-up
     var seen = popSeen; try { seen = seen || sessionStorage.getItem('ss_doorpop') === '1'; } catch (e) {}
     if (!gone || seen || popIO) return;
@@ -631,6 +650,28 @@ function px(){try{if(window.fbq)fbq.apply(null,arguments);}catch(e){}}
     if ('IntersectionObserver' in window) { popIO = new IntersectionObserver(function(es){ if (es[0].isIntersecting) { popIO.disconnect(); pop(); } }, {threshold:.6}); popIO.observe($('step-day')); }
     else pop();
   }
+  // Wave 1 fully sold out: once per visit, offer a text when Wave 2 opens (the number lands in the Signups tab)
+  var waveSeen = false, waveIO = null;
+  function wavePop(){
+    if (state !== 'wave1_soldout' || waveSeen || waveIO) return;
+    try { if (sessionStorage.getItem('ss_wavepop') === '1' || localStorage.getItem('ss_wave2') === '1') return; } catch (e) {}
+    function pop(){ if (waveSeen || state !== 'wave1_soldout') return; waveSeen = true; try { sessionStorage.setItem('ss_wavepop', '1'); } catch (e) {} if (!$('join').hidden || !$('rules').hidden || !$('photo').hidden || !$('doorpop').hidden) return; $('wavepop').hidden = false; document.body.style.overflow = 'hidden'; }
+    if ('IntersectionObserver' in window) { waveIO = new IntersectionObserver(function(es){ if (es[0].isIntersecting) { waveIO.disconnect(); pop(); } }, {threshold:.6}); waveIO.observe(document.querySelector('.doorhead')); }
+    else pop();
+  }
+  $('wavepop-close').addEventListener('click', function(){ closeModal('wavepop'); });
+  $('wavepop').addEventListener('click', function(e){ if (e.target === this) closeModal('wavepop'); });
+  $('wave-form').addEventListener('submit', function(ev){
+    ev.preventDefault(); var f = ev.target, msg = f.querySelector('.msg'), btn = f.querySelector('button[type=submit]'), mobile = f.mobile.value.trim(); if (f.company.value) return;
+    if (!phoneOk(mobile)) { msg.textContent = 'Add a mobile number with its area code.'; return; }
+    btn.disabled = true; msg.textContent = 'Sending...';
+    api('POST', {type:'signup', site:'Seoul Sweets', firstName:'Guest', email:'', mobile:mobile, sms:true, src:src, state:'wave2_popup'}).then(function(j){
+      if (!(j && j.ok)) throw 0;
+      try { localStorage.setItem('ss_wave2', '1'); } catch (e) {}
+      px('track', 'Lead', {content_name:'Wave 2 text alert', content_category:'Notre Don pre-order'});
+      f.mobile.disabled = true; btn.hidden = true; $('wavepop-close').textContent = 'Done'; msg.textContent = "You're on the list. We'll text you when Wave 2 drops.";
+    }).catch(function(){ msg.textContent = 'That did not go through. Please try again.'; btn.disabled = false; });
+  });
   function pickDay(d){ var r = hold.querySelector('input[name=day][value=' + d + ']'); if (r) { r.checked = true; render(); } }
   $('dayfull-swap').addEventListener('click', function(){ pickDay(day() === 'sat' ? 'sun' : 'sat'); });
   $('doorpop-ok').addEventListener('click', function(){ closeModal('doorpop'); });
@@ -766,7 +807,7 @@ function px(){try{if(window.fbq)fbq.apply(null,arguments);}catch(e){}}
     $('join-title').firstChild.textContent = lastGame ? 'You scored ' : 'Your score so far: ';
     $('join').hidden = false; document.body.style.overflow = 'hidden';
   }
-  function closeModal(id){ $(id).hidden = true; if ($('join').hidden && $('rules').hidden && $('photo').hidden && $('doorpop').hidden) document.body.style.overflow = ''; }
+  function closeModal(id){ $(id).hidden = true; if ($('join').hidden && $('rules').hidden && $('photo').hidden && $('doorpop').hidden && $('wavepop').hidden) document.body.style.overflow = ''; }
   // dessert photos: tap a card, see it full size
   var PHOTOS = {
     sig: [['img/sig-whole.jpg', 'The Signature Mousse Cake, seen from the top'], ['img/sig-inside-light.jpg', 'The Signature Mousse Cake cut open, showing its black sesame centre']],
