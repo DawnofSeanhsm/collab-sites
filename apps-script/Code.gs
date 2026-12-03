@@ -80,8 +80,104 @@ function setup() {
 }
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Collab').addItem('Update winners', 'updateWinners').addToUi();
+  SpreadsheetApp.getUi().createMenu('Collab')
+    .addItem('Update winners', 'updateWinners')
+    .addSeparator()
+    .addItem('Texting 1: set up (once)', 'smsSetup')
+    .addItem('Texting 2: send a test to my phone', 'smsTest')
+    .addItem('Texting 3: send the Wave 2 alert to the list', 'smsSendAll')
+    .addToUi();
 }
+
+/* ---------------------------------------------------------------------------------------------------------
+ * WAVE 2 TEXT ALERT (sent through Telnyx)
+ *   Who gets it: everyone in the Signups tab with Site = Seoul Sweets and SMS Consent = TRUE, once per number.
+ *                Numbers that already hold a Wave 1 order are skipped (one order per number, so they cannot order again).
+ *   The wording: Config tab, row "sms_text". Change it there, not here.
+ *   Safe to run twice: every number that was texted gets a time in the Signups "Texted" column and is skipped next time.
+ * ------------------------------------------------------------------------------------------------------- */
+var SMS_DEFAULT = 'Seoul Sweets: Wave 2 pre-orders for Notre Don are open now. Limited pieces of each dessert. notre-don.seoulsweetsnyc.com/?src=sms Reply STOP to opt out.';
+var SMS_COL = 9;   // Signups column I: "Texted"
+
+/** Asks for the Telnyx details once and keeps them out of the sheet (File > Project properties, not a cell). */
+function smsSetup() {
+  var ui = SpreadsheetApp.getUi(), props = PropertiesService.getScriptProperties();
+  var ask = function (title, hint) { var r = ui.prompt(title, hint, ui.ButtonSet.OK_CANCEL); return r.getSelectedButton() === ui.Button.OK ? r.getResponseText().trim() : null; };
+  var key = ask('Telnyx API key', 'Paste the key that starts with KEY. It is stored with this script, not in the sheet.');
+  if (!key) return;
+  var from = ask('Telnyx number to send from', 'Ten digits, for example 6465550123');
+  if (!from) return;
+  var me = ask('Your own mobile, for the test text', 'Ten digits');
+  if (!me) return;
+  props.setProperties({ TELNYX_KEY: key, TELNYX_FROM: e164_(from), SMS_TEST_TO: e164_(me) });
+  smsText_();   // adds the sms_text row to Config if it is not there yet
+  ui.alert('Saved. Check the wording in the Config tab (row sms_text), then run "Texting 2: send a test to my phone".');
+}
+
+function smsTest() {
+  var ui = SpreadsheetApp.getUi(), p = smsProps_();
+  if (!p) return;
+  var r = smsSendOne_(p, p.SMS_TEST_TO, smsText_());
+  ui.alert(r.ok ? 'Test sent to ' + p.SMS_TEST_TO + '. Check your phone.' : 'Telnyx refused the test: ' + r.detail);
+}
+
+function smsSendAll() {
+  var ui = SpreadsheetApp.getUi(), p = smsProps_();
+  if (!p) return;
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('Signups'), n = sh.getLastRow();
+  if (n < 2) { ui.alert('The Signups tab is empty.'); return; }
+  if (!sh.getRange(1, SMS_COL).getValue()) sh.getRange(1, SMS_COL).setValue('Texted');
+  var rows = sh.getRange(2, 1, n - 1, SMS_COL).getValues(), bought = {}, done = {}, todo = {}, order = [];
+  var holds = ss.getSheetByName('Holds'), hn = holds.getLastRow(), hv = hn > 1 ? holds.getRange(2, 6, hn - 1, 1).getValues() : [];
+  for (var h = 0; h < hv.length; h++) { var hm = digits_(hv[h][0]); if (hm) bought[hm] = true; }
+  for (var i = 0; i < rows.length; i++) { var m0 = digits_(rows[i][4]); if (m0 && rows[i][SMS_COL - 1] && String(rows[i][SMS_COL - 1]).indexOf('FAILED') !== 0) done[m0] = true; }
+  for (var j = 0; j < rows.length; j++) {
+    var m = digits_(rows[j][4]), consent = rows[j][5] === true || String(rows[j][5]).toUpperCase() === 'TRUE';
+    if (!m || !consent || String(rows[j][1]).trim() !== 'Seoul Sweets' || done[m] || bought[m]) continue;
+    if (!todo[m]) { todo[m] = []; order.push(m); }
+    todo[m].push(j + 2);
+  }
+  if (!order.length) { ui.alert('Nobody left to text: everyone on the list has already been texted.'); return; }
+  var text = smsText_();
+  var go = ui.alert('Send the Wave 2 text?', 'To ' + order.length + ' numbers, from ' + p.TELNYX_FROM + ':\n\n' + text, ui.ButtonSet.YES_NO);
+  if (go !== ui.Button.YES) return;
+  var sent = 0, failed = 0;
+  for (var k = 0; k < order.length; k++) {
+    var r = smsSendOne_(p, '+1' + order[k], text), mark = r.ok ? new Date() : 'FAILED: ' + r.detail;
+    if (r.ok) sent++; else failed++;
+    for (var q = 0; q < todo[order[k]].length; q++) sh.getRange(todo[order[k]][q], SMS_COL).setValue(mark);
+    Utilities.sleep(300);                                  // stay well under the carrier rate limit
+  }
+  SpreadsheetApp.flush();
+  ui.alert('Sent: ' + sent + '. Failed: ' + failed + (failed ? '. Failed rows say why in the Texted column; run this again to retry only those.' : '.'));
+}
+
+function smsSendOne_(p, to, text) {
+  try {
+    var res = UrlFetchApp.fetch('https://api.telnyx.com/v2/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + p.TELNYX_KEY }, payload: JSON.stringify({ from: p.TELNYX_FROM, to: to, text: text }) });
+    var code = res.getResponseCode();
+    if (code >= 200 && code < 300) return { ok: true };
+    var detail = String(code); try { detail += ' ' + JSON.parse(res.getContentText()).errors[0].detail; } catch (err) {}
+    return { ok: false, detail: detail.slice(0, 160) };
+  } catch (err) { return { ok: false, detail: String(err).slice(0, 160) }; }
+}
+
+function smsProps_() {
+  var p = PropertiesService.getScriptProperties().getProperties();
+  if (!p.TELNYX_KEY || !p.TELNYX_FROM || !p.SMS_TEST_TO) { SpreadsheetApp.getUi().alert('Run "Texting 1: set up (once)" first.'); return null; }
+  return p;
+}
+
+/** The wording, from the Config tab. Adds the row with the default wording the first time. */
+function smsText_() {
+  var cfg = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Config'), n = cfg.getLastRow(), v = n > 1 ? cfg.getRange(2, 1, n - 1, 2).getValues() : [];
+  for (var i = 0; i < v.length; i++) if (String(v[i][0]).trim() === 'sms_text' && String(v[i][1]).trim()) return String(v[i][1]).trim();
+  cfg.appendRow(['sms_text', SMS_DEFAULT, 'The Wave 2 text alert. Keep it under 160 characters and keep "Reply STOP to opt out." Sent from the menu: Collab > Texting 3.']);
+  return SMS_DEFAULT;
+}
+function digits_(v) { var d = String(v || '').replace(/\D/g, ''); if (d.length === 11 && d.charAt(0) === '1') d = d.slice(1); return d.length === 10 ? d : ''; }
+function e164_(v) { var d = digits_(v); return d ? '+1' + d : String(v).trim(); }
 
 /** Rebuilds the Winners tab: top 3 of every day, flagged scores skipped, nobody wins twice. */
 function updateWinners() {

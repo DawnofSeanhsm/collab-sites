@@ -257,7 +257,7 @@ footer{text-align:center}
 !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
 fbq('init','1038763185878288');fbq('track','PageView');
 // one call reports an event to both pixels: Meta (fbq) and TikTok (ttq). TikTok takes the same event names used here: AddToCart, Lead.
-function px(){try{if(window.fbq)fbq.apply(null,arguments);}catch(e){}try{if(window.ttq&&arguments[0]==='track')ttq.track(arguments[1],{content_name:(arguments[2]||{}).content_name||'',content_type:'product'});}catch(e){}}
+function px(){try{if(window.fbq)fbq.apply(null,arguments);}catch(e){}try{if(window.ttq&&arguments[0]==='track')ttq.track(arguments[1]==='Lead'?'SubmitForm':arguments[1],{content_name:(arguments[2]||{}).content_name||'',content_type:'product'});}catch(e){}}
 </script>
 <!-- TikTok Pixel Code Start -->
 <script>
