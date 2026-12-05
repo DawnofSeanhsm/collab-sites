@@ -103,7 +103,7 @@ function onOpen() {
  *   Safe to run twice: each send is written to the "Text log" tab, and anyone already texted is skipped next time.
  *   Failed sends are not logged as done, so running it again retries only those.
  * ------------------------------------------------------------------------------------------------------- */
-var SCRIPT_VERSION = 'Dec 4, 10:15 PM';   // shown in the send box, so you can tell the newest paste is the one running
+var SCRIPT_VERSION = 'Dec 4, 10:25 PM';   // shown in the send box, so you can tell the newest paste is the one running
 var PICKUP_DEFAULT = 'Seoul Sweets: Hi {name}, your Notre Don pre-order is ready {day}, 1:00 to 2:30 PM at 308 5th Ave. Join the one line and show code {code} at the register. Limit 2 desserts per person, including your pre-order. Reply STOP to opt out.';
 var WINNER_DEFAULT = 'Seoul Sweets: Hi {name}, you placed #{place} on our Notre Don game leaderboard ({day})! Your prize is one free drink of your choice. Show this text at the register at 308 5th Ave, Sat Dec 5 or Sun Dec 6, 1:00 to 3:30 PM. Reply STOP to opt out.';
 
@@ -116,7 +116,7 @@ function winnerSendAll() { batchSend_(winnerList_(), 'winner', false); }
 function pickupList_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Pre-order text list');
   if (!sh) { SpreadsheetApp.getUi().alert('There is no "Pre-order text list" tab.'); return null; }
-  var n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 11).getValues() : [], tpl = cfgText_('pickup_text', PICKUP_DEFAULT, 'The pickup reminder. {name}, {day} and {code} are filled in. Sent from Collab > Texting 5.'), out = [];
+  var n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 11).getDisplayValues() : [], tpl = cfgText_('pickup_text', PICKUP_DEFAULT, 'The pickup reminder. {name}, {day} and {code} are filled in. Sent from Collab > Texting 5.'), out = [];
   for (var i = 0; i < v.length; i++) {
     var day = String(v[i][0]).trim(), code = String(v[i][1]).trim(), email = String(v[i][4]).trim(), ok = String(v[i][10]).trim().toLowerCase() === 'yes';
     if (!code || !day || (!ok && email)) continue;                     // no consent but has an email: they get the email instead
@@ -131,7 +131,7 @@ function pickupList_() {
 function winnerList_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Winners to text');
   if (!sh) { SpreadsheetApp.getUi().alert('There is no "Winners to text" tab.'); return null; }
-  var n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 6).getValues() : [], tpl = cfgText_('winner_text', WINNER_DEFAULT, 'The leaderboard winner text. {name}, {place} and {day} are filled in. Sent from Collab > Texting 7.'), out = [];
+  var n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 6).getDisplayValues() : [], tpl = cfgText_('winner_text', WINNER_DEFAULT, 'The leaderboard winner text. {name}, {place} and {day} are filled in. Sent from Collab > Texting 7.'), out = [];
   for (var i = 0; i < v.length; i++) {
     if (String(v[i][5]).trim() !== 'Final') continue;
     var to = smsTo_(v[i][3]), day = String(v[i][0]).trim();
@@ -151,6 +151,8 @@ function batchSend_(list, kind, testOnly) {
     ui.alert(t.ok ? 'Sent ' + kind + ' text for the first person on the list to ' + p.SMS_TEST_TO + ':\n\n' + list[0].text : 'Telnyx refused the test: ' + t.detail);
     return;
   }
+  var bad = list.filter(function (x) { return /GMT|\d\d:\d\d:\d\d|\{\w+\}/.test(x.text); });
+  if (bad.length) { ui.alert('Stopped, nothing sent. ' + bad.length + ' texts did not fill in properly. The first one reads:\n\n' + bad[0].text); return; }
   var log = textLog_(), done = {}, lv = log.getLastRow() > 1 ? log.getRange(2, 2, log.getLastRow() - 1, 4).getValues() : [];
   for (var i = 0; i < lv.length; i++) if (lv[i][0] === kind && String(lv[i][3]) === 'sent') done[String(lv[i][1])] = true;
   var todo = list.filter(function (x) { return !done[x.key]; });
