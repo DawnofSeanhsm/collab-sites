@@ -86,7 +86,112 @@ function onOpen() {
     .addItem('Texting 1: set up (once)', 'smsSetup')
     .addItem('Texting 2: send a test to my phone', 'smsTest')
     .addItem('Texting 3: send the Wave 2 alert to the list', 'smsSendAll')
+    .addSeparator()
+    .addItem('Texting 4: test the pickup text on my phone', 'pickupTest')
+    .addItem('Texting 5: send pickup texts to pre-order buyers', 'pickupSendAll')
+    .addItem('Texting 6: test the winner text on my phone', 'winnerTest')
+    .addItem('Texting 7: send winner texts', 'winnerSendAll')
     .addToUi();
+}
+
+/* ---------------------------------------------------------------------------------------------------------
+ * PICKUP AND WINNER TEXTS (sent through Telnyx, same setup as the Wave 2 alert)
+ *   Pickup: every order on the "Pre-order text list" tab whose "OK to text" says yes, or that has no email.
+ *           Orders that only have an email get the email instead. Each text carries the buyer's name, day and hold code.
+ *   Winner: every row on the "Winners to text" tab whose Status is exactly Final.
+ *   The wording: Config tab, rows "pickup_text" and "winner_text". {name}, {day}, {code} and {place} are filled in per person.
+ *   Safe to run twice: each send is written to the "Text log" tab, and anyone already texted is skipped next time.
+ *   Failed sends are not logged as done, so running it again retries only those.
+ * ------------------------------------------------------------------------------------------------------- */
+var PICKUP_DEFAULT = 'Seoul Sweets: Hi {name}, your Notre Don pre-order is ready {day}, 1:00 to 2:30 PM at 308 5th Ave. Join the one line and show code {code} at the register. Limit 2 desserts per person, including your pre-order. Reply STOP to opt out.';
+var WINNER_DEFAULT = 'Seoul Sweets: Hi {name}, you placed #{place} on our Notre Don game leaderboard ({day})! Your prize is one free drink of your choice. Show this text at the register at 308 5th Ave, Sat Dec 5 or Sun Dec 6, 1:00 to 3:30 PM. Reply STOP to opt out.';
+
+function pickupTest() { batchSend_(pickupList_(), 'pickup', true); }
+function pickupSendAll() { batchSend_(pickupList_(), 'pickup', false); }
+function winnerTest() { batchSend_(winnerList_(), 'winner', true); }
+function winnerSendAll() { batchSend_(winnerList_(), 'winner', false); }
+
+/** Orders to text: [{key, to, text, sheet, row}] */
+function pickupList_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Pre-order text list');
+  if (!sh) { SpreadsheetApp.getUi().alert('There is no "Pre-order text list" tab.'); return null; }
+  var n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 11).getValues() : [], tpl = cfgText_('pickup_text', PICKUP_DEFAULT, 'The pickup reminder. {name}, {day} and {code} are filled in. Sent from Collab > Texting 5.'), out = [];
+  for (var i = 0; i < v.length; i++) {
+    var day = String(v[i][0]).trim(), code = String(v[i][1]).trim(), email = String(v[i][4]).trim(), ok = String(v[i][10]).trim().toLowerCase() === 'yes';
+    if (!code || !day || (!ok && email)) continue;                     // no consent but has an email: they get the email instead
+    var to = smsTo_(v[i][3]);
+    if (!to) continue;
+    out.push({ key: code, to: to, sheet: sh, row: i + 2, col: 12, text: fill_(tpl, { name: firstName_(v[i][2]), day: day, code: code }) });
+  }
+  return out;
+}
+
+/** Winners to text: rows marked Final only. */
+function winnerList_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Winners to text');
+  if (!sh) { SpreadsheetApp.getUi().alert('There is no "Winners to text" tab.'); return null; }
+  var n = sh.getLastRow(), v = n > 1 ? sh.getRange(2, 1, n - 1, 6).getValues() : [], tpl = cfgText_('winner_text', WINNER_DEFAULT, 'The leaderboard winner text. {name}, {place} and {day} are filled in. Sent from Collab > Texting 7.'), out = [];
+  for (var i = 0; i < v.length; i++) {
+    if (String(v[i][5]).trim() !== 'Final') continue;
+    var to = smsTo_(v[i][3]), day = String(v[i][0]).trim();
+    if (!to || !day) continue;
+    out.push({ key: day + '|' + to, to: to, sheet: sh, row: i + 2, col: 8, text: fill_(tpl, { name: firstName_(v[i][2]), day: day, place: v[i][1] }) });
+  }
+  return out;
+}
+
+/** Test: sends the first person's text to your own phone. Send: asks once, then texts everyone not texted yet. */
+function batchSend_(list, kind, testOnly) {
+  var ui = SpreadsheetApp.getUi(), p = smsProps_();
+  if (!p || !list) return;
+  if (!list.length) { ui.alert('Nobody on the list.'); return; }
+  if (testOnly) {
+    var t = smsSendOne_(p, p.SMS_TEST_TO, list[0].text);
+    ui.alert(t.ok ? 'Sent ' + kind + ' text for the first person on the list to ' + p.SMS_TEST_TO + ':\n\n' + list[0].text : 'Telnyx refused the test: ' + t.detail);
+    return;
+  }
+  var log = textLog_(), done = {}, lv = log.getLastRow() > 1 ? log.getRange(2, 2, log.getLastRow() - 1, 4).getValues() : [];
+  for (var i = 0; i < lv.length; i++) if (lv[i][0] === kind && String(lv[i][3]) === 'sent') done[String(lv[i][1])] = true;
+  var todo = list.filter(function (x) { return !done[x.key]; });
+  if (!todo.length) { ui.alert('Everyone on the list has already been texted.'); return; }
+  var go = ui.alert('Send ' + todo.length + ' ' + kind + ' texts?', 'From ' + p.TELNYX_FROM + '. Example, for the first person:\n\n' + todo[0].text, ui.ButtonSet.YES_NO);
+  if (go !== ui.Button.YES) return;
+  var sent = 0, failed = 0;
+  for (var k = 0; k < todo.length; k++) {
+    var r = smsSendOne_(p, todo[k].to, todo[k].text), when = new Date();
+    if (r.ok) sent++; else failed++;
+    log.appendRow([when, kind, todo[k].key, todo[k].to, r.ok ? 'sent' : 'FAILED: ' + r.detail]);
+    todo[k].sheet.getRange(todo[k].row, todo[k].col).setValue(r.ok ? when : 'FAILED: ' + r.detail);
+    Utilities.sleep(300);                                    // stay well under the carrier rate limit
+  }
+  SpreadsheetApp.flush();
+  ui.alert('Sent: ' + sent + '. Failed: ' + failed + (failed ? '. The Texted column says why; run this again to retry only the failed ones.' : '.'));
+}
+
+function textLog_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('Text log');
+  if (!sh) { sh = ss.insertSheet('Text log'); sh.appendRow(['Time', 'Kind', 'Key', 'To', 'Result']); sh.setFrozenRows(1); }
+  return sh;
+}
+
+/** A Config row by name; adds it with the default wording the first time. */
+function cfgText_(name, dflt, note) {
+  var cfg = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Config'), n = cfg.getLastRow(), v = n > 1 ? cfg.getRange(2, 1, n - 1, 2).getValues() : [];
+  for (var i = 0; i < v.length; i++) if (String(v[i][0]).trim() === name && String(v[i][1]).trim()) return String(v[i][1]).trim();
+  cfg.appendRow([name, dflt, note]);
+  return dflt;
+}
+function fill_(tpl, vals) { return tpl.replace(/\{(\w+)\}/g, function (m, k) { return vals[k] !== undefined && vals[k] !== '' ? String(vals[k]) : m; }); }
+function firstName_(v) {
+  var w = String(v || '').trim().split(/\s+/)[0] || '';
+  if (!/[A-Za-z]/.test(w)) return 'there';                     // a name like "2211" reads badly in a greeting
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+/** US numbers as +1 and ten digits; a longer number that is not American (for example 39... for Italy) as + and its digits. */
+function smsTo_(v) {
+  var us = digits_(v); if (us) return '+1' + us;
+  var d = String(v || '').replace(/\D/g, '');
+  return d.length >= 11 && d.length <= 15 ? '+' + d : '';
 }
 
 /* ---------------------------------------------------------------------------------------------------------
