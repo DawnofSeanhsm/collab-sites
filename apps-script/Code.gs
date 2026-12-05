@@ -103,6 +103,7 @@ function onOpen() {
  *   Safe to run twice: each send is written to the "Text log" tab, and anyone already texted is skipped next time.
  *   Failed sends are not logged as done, so running it again retries only those.
  * ------------------------------------------------------------------------------------------------------- */
+var SCRIPT_VERSION = 'Dec 4, 10:15 PM';   // shown in the send box, so you can tell the newest paste is the one running
 var PICKUP_DEFAULT = 'Seoul Sweets: Hi {name}, your Notre Don pre-order is ready {day}, 1:00 to 2:30 PM at 308 5th Ave. Join the one line and show code {code} at the register. Limit 2 desserts per person, including your pre-order. Reply STOP to opt out.';
 var WINNER_DEFAULT = 'Seoul Sweets: Hi {name}, you placed #{place} on our Notre Don game leaderboard ({day})! Your prize is one free drink of your choice. Show this text at the register at 308 5th Ave, Sat Dec 5 or Sun Dec 6, 1:00 to 3:30 PM. Reply STOP to opt out.';
 
@@ -154,7 +155,7 @@ function batchSend_(list, kind, testOnly) {
   for (var i = 0; i < lv.length; i++) if (lv[i][0] === kind && String(lv[i][3]) === 'sent') done[String(lv[i][1])] = true;
   var todo = list.filter(function (x) { return !done[x.key]; });
   if (!todo.length) { ui.alert('Everyone on the list has already been texted.'); return; }
-  var go = ui.alert('Send ' + todo.length + ' ' + kind + ' texts?', 'From ' + p.TELNYX_FROM + '. Example, for the first person:\n\n' + todo[0].text, ui.ButtonSet.YES_NO);
+  var go = ui.alert('Send ' + todo.length + ' ' + kind + ' texts?', 'Script version: ' + SCRIPT_VERSION + '\nFrom ' + p.TELNYX_FROM + ', first one to ' + plus_(todo[0].to) + '. Example, for the first person:\n\n' + todo[0].text, ui.ButtonSet.YES_NO);
   if (go !== ui.Button.YES) return;
   var sent = 0, failed = 0;
   for (var k = 0; k < todo.length; k++) {
@@ -258,6 +259,7 @@ function smsSendAll() {
 }
 
 function smsSendOne_(p, to, text) {
+  to = plus_(to);                                             // Telnyx only takes numbers written as +1XXXXXXXXXX
   try {
     var res = UrlFetchApp.fetch('https://api.telnyx.com/v2/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + p.TELNYX_KEY }, payload: JSON.stringify({ from: p.TELNYX_FROM, to: to, text: text }) });
@@ -281,6 +283,8 @@ function smsText_() {
   cfg.appendRow(['sms_text', SMS_DEFAULT, 'The Wave 2 text alert. Keep it under 160 characters and keep "Reply STOP to opt out." Sent from the menu: Collab > Texting 3.']);
   return SMS_DEFAULT;
 }
+/** Whatever shape a number arrives in, send it as + and its digits; a bare ten digit number is American. */
+function plus_(v) { var d = String(v === undefined || v === null ? '' : v).replace(/\D/g, ''); return d.length === 10 ? '+1' + d : '+' + d; }
 function digits_(v) { var d = String(v || '').replace(/\D/g, ''); if (d.length === 11 && d.charAt(0) === '1') d = d.slice(1); return d.length === 10 ? d : ''; }
 function e164_(v) { var d = digits_(v); return d ? '+1' + d : String(v).trim(); }
 
